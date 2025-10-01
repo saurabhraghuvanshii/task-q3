@@ -10,8 +10,10 @@ import {
   combineCodec,
   fixDecoderSize,
   fixEncoderSize,
+  getAddressEncoder,
   getBytesDecoder,
   getBytesEncoder,
+  getProgramDerivedAddress,
   getStructDecoder,
   getStructEncoder,
   transformEncoder,
@@ -25,16 +27,21 @@ import {
   type InstructionWithAccounts,
   type InstructionWithData,
   type ReadonlyAccount,
+  type ReadonlySignerAccount,
   type ReadonlyUint8Array,
   type TransactionSigner,
   type WritableAccount,
   type WritableSignerAccount,
 } from '@solana/kit';
-import { Q3_PRE_REQS_RS_PROGRAM_ADDRESS } from '../programs';
-import { getAccountMetaFactory, type ResolvedAccount } from '../shared';
+import { PREREQS_PROGRAM_ADDRESS } from '../programs';
+import {
+  expectAddress,
+  getAccountMetaFactory,
+  type ResolvedAccount,
+} from '../shared';
 
 export const SUBMIT_TS_DISCRIMINATOR = new Uint8Array([
-  137, 241, 199, 223, 125, 33, 85, 217,
+  103, 11, 124, 213, 14, 17, 186, 155,
 ]);
 
 export function getSubmitTsDiscriminatorBytes() {
@@ -42,7 +49,7 @@ export function getSubmitTsDiscriminatorBytes() {
 }
 
 export type SubmitTsInstruction<
-  TProgram extends string = typeof Q3_PRE_REQS_RS_PROGRAM_ADDRESS,
+  TProgram extends string = typeof PREREQS_PROGRAM_ADDRESS,
   TAccountUser extends string | AccountMeta<string> = string,
   TAccountAccount extends string | AccountMeta<string> = string,
   TAccountMint extends string | AccountMeta<string> = string,
@@ -60,7 +67,7 @@ export type SubmitTsInstruction<
   InstructionWithAccounts<
     [
       TAccountUser extends string
-        ? WritableSignerAccount<TAccountUser> & AccountSignerMeta<TAccountUser>
+        ? ReadonlySignerAccount<TAccountUser> & AccountSignerMeta<TAccountUser>
         : TAccountUser,
       TAccountAccount extends string
         ? WritableAccount<TAccountAccount>
@@ -69,7 +76,7 @@ export type SubmitTsInstruction<
         ? WritableSignerAccount<TAccountMint> & AccountSignerMeta<TAccountMint>
         : TAccountMint,
       TAccountCollection extends string
-        ? ReadonlyAccount<TAccountCollection>
+        ? WritableAccount<TAccountCollection>
         : TAccountCollection,
       TAccountAuthority extends string
         ? ReadonlyAccount<TAccountAuthority>
@@ -111,6 +118,131 @@ export function getSubmitTsInstructionDataCodec(): FixedSizeCodec<
   );
 }
 
+export type SubmitTsAsyncInput<
+  TAccountUser extends string = string,
+  TAccountAccount extends string = string,
+  TAccountMint extends string = string,
+  TAccountCollection extends string = string,
+  TAccountAuthority extends string = string,
+  TAccountMplCoreProgram extends string = string,
+  TAccountSystemProgram extends string = string,
+> = {
+  user: TransactionSigner<TAccountUser>;
+  account?: Address<TAccountAccount>;
+  mint: TransactionSigner<TAccountMint>;
+  collection: Address<TAccountCollection>;
+  authority?: Address<TAccountAuthority>;
+  mplCoreProgram?: Address<TAccountMplCoreProgram>;
+  systemProgram?: Address<TAccountSystemProgram>;
+};
+
+export async function getSubmitTsInstructionAsync<
+  TAccountUser extends string,
+  TAccountAccount extends string,
+  TAccountMint extends string,
+  TAccountCollection extends string,
+  TAccountAuthority extends string,
+  TAccountMplCoreProgram extends string,
+  TAccountSystemProgram extends string,
+  TProgramAddress extends Address = typeof PREREQS_PROGRAM_ADDRESS,
+>(
+  input: SubmitTsAsyncInput<
+    TAccountUser,
+    TAccountAccount,
+    TAccountMint,
+    TAccountCollection,
+    TAccountAuthority,
+    TAccountMplCoreProgram,
+    TAccountSystemProgram
+  >,
+  config?: { programAddress?: TProgramAddress }
+): Promise<
+  SubmitTsInstruction<
+    TProgramAddress,
+    TAccountUser,
+    TAccountAccount,
+    TAccountMint,
+    TAccountCollection,
+    TAccountAuthority,
+    TAccountMplCoreProgram,
+    TAccountSystemProgram
+  >
+> {
+  // Program address.
+  const programAddress = config?.programAddress ?? PREREQS_PROGRAM_ADDRESS;
+
+  // Original accounts.
+  const originalAccounts = {
+    user: { value: input.user ?? null, isWritable: false },
+    account: { value: input.account ?? null, isWritable: true },
+    mint: { value: input.mint ?? null, isWritable: true },
+    collection: { value: input.collection ?? null, isWritable: true },
+    authority: { value: input.authority ?? null, isWritable: false },
+    mplCoreProgram: { value: input.mplCoreProgram ?? null, isWritable: false },
+    systemProgram: { value: input.systemProgram ?? null, isWritable: false },
+  };
+  const accounts = originalAccounts as Record<
+    keyof typeof originalAccounts,
+    ResolvedAccount
+  >;
+
+  // Resolve default values.
+  if (!accounts.account.value) {
+    accounts.account.value = await getProgramDerivedAddress({
+      programAddress,
+      seeds: [
+        getBytesEncoder().encode(
+          new Uint8Array([112, 114, 101, 114, 101, 113, 115])
+        ),
+        getAddressEncoder().encode(expectAddress(accounts.user.value)),
+      ],
+    });
+  }
+  if (!accounts.authority.value) {
+    accounts.authority.value = await getProgramDerivedAddress({
+      programAddress,
+      seeds: [
+        getBytesEncoder().encode(
+          new Uint8Array([97, 117, 116, 104, 111, 114, 105, 116, 121])
+        ),
+        getAddressEncoder().encode(expectAddress(accounts.collection.value)),
+      ],
+    });
+  }
+  if (!accounts.mplCoreProgram.value) {
+    accounts.mplCoreProgram.value =
+      'CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d' as Address<'CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d'>;
+  }
+  if (!accounts.systemProgram.value) {
+    accounts.systemProgram.value =
+      '11111111111111111111111111111111' as Address<'11111111111111111111111111111111'>;
+  }
+
+  const getAccountMeta = getAccountMetaFactory(programAddress, 'programId');
+  return Object.freeze({
+    accounts: [
+      getAccountMeta(accounts.user),
+      getAccountMeta(accounts.account),
+      getAccountMeta(accounts.mint),
+      getAccountMeta(accounts.collection),
+      getAccountMeta(accounts.authority),
+      getAccountMeta(accounts.mplCoreProgram),
+      getAccountMeta(accounts.systemProgram),
+    ],
+    data: getSubmitTsInstructionDataEncoder().encode({}),
+    programAddress,
+  } as SubmitTsInstruction<
+    TProgramAddress,
+    TAccountUser,
+    TAccountAccount,
+    TAccountMint,
+    TAccountCollection,
+    TAccountAuthority,
+    TAccountMplCoreProgram,
+    TAccountSystemProgram
+  >);
+}
+
 export type SubmitTsInput<
   TAccountUser extends string = string,
   TAccountAccount extends string = string,
@@ -137,7 +269,7 @@ export function getSubmitTsInstruction<
   TAccountAuthority extends string,
   TAccountMplCoreProgram extends string,
   TAccountSystemProgram extends string,
-  TProgramAddress extends Address = typeof Q3_PRE_REQS_RS_PROGRAM_ADDRESS,
+  TProgramAddress extends Address = typeof PREREQS_PROGRAM_ADDRESS,
 >(
   input: SubmitTsInput<
     TAccountUser,
@@ -160,15 +292,14 @@ export function getSubmitTsInstruction<
   TAccountSystemProgram
 > {
   // Program address.
-  const programAddress =
-    config?.programAddress ?? Q3_PRE_REQS_RS_PROGRAM_ADDRESS;
+  const programAddress = config?.programAddress ?? PREREQS_PROGRAM_ADDRESS;
 
   // Original accounts.
   const originalAccounts = {
-    user: { value: input.user ?? null, isWritable: true },
+    user: { value: input.user ?? null, isWritable: false },
     account: { value: input.account ?? null, isWritable: true },
     mint: { value: input.mint ?? null, isWritable: true },
-    collection: { value: input.collection ?? null, isWritable: false },
+    collection: { value: input.collection ?? null, isWritable: true },
     authority: { value: input.authority ?? null, isWritable: false },
     mplCoreProgram: { value: input.mplCoreProgram ?? null, isWritable: false },
     systemProgram: { value: input.systemProgram ?? null, isWritable: false },
@@ -214,7 +345,7 @@ export function getSubmitTsInstruction<
 }
 
 export type ParsedSubmitTsInstruction<
-  TProgram extends string = typeof Q3_PRE_REQS_RS_PROGRAM_ADDRESS,
+  TProgram extends string = typeof PREREQS_PROGRAM_ADDRESS,
   TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[],
 > = {
   programAddress: Address<TProgram>;

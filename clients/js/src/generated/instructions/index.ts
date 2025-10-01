@@ -7,4 +7,5 @@
  */
 
 export * from './initialize';
+export * from './submitRs';
 export * from './submitTs';

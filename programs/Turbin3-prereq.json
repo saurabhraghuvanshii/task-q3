@@ -1,0 +1,126 @@
+{
+	"address": "TRBZyQHB3m68FGeVsqTK39Wm4xejadjVhP5MAZaKWDM",
+	"metadata": {
+		"name": "prereqs",
+		"version": "0.1.0",
+		"spec": "0.1.0",
+		"description": "Created with Anchor"
+	},
+	"instructions": [
+		{
+			"name": "initialize",
+			"discriminator": [175, 175, 109, 31, 13, 152, 155, 237],
+			"accounts": [
+				{ "name": "user", "signer": true },
+				{
+					"name": "account",
+					"writable": true,
+					"pda": {
+						"seeds": [
+							{ "kind": "const", "value": [112, 114, 101, 114, 101, 113, 115] },
+							{ "kind": "account", "path": "user" }
+						]
+					}
+				},
+				{ "name": "system_program", "address": "11111111111111111111111111111111" }
+			],
+			"args": [{ "name": "github", "type": "string" }]
+		},
+		{
+			"name": "submit_rs",
+			"discriminator": [227, 208, 111, 155, 17, 107, 110, 19],
+			"accounts": [
+				{ "name": "user", "signer": true },
+				{
+					"name": "account",
+					"writable": true,
+					"pda": {
+						"seeds": [
+							{ "kind": "const", "value": [112, 114, 101, 114, 101, 113, 115] },
+							{ "kind": "account", "path": "user" }
+						]
+					}
+				},
+				{ "name": "mint", "writable": true, "signer": true },
+				{ "name": "collection", "writable": true },
+				{
+					"name": "authority",
+					"pda": {
+						"seeds": [
+							{
+								"kind": "const",
+								"value": [97, 117, 116, 104, 111, 114, 105, 116, 121]
+							},
+							{ "kind": "account", "path": "collection" }
+						]
+					}
+				},
+				{
+					"name": "mpl_core_program",
+					"address": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"
+				},
+				{ "name": "system_program", "address": "11111111111111111111111111111111" }
+			],
+			"args": []
+		},
+		{
+			"name": "submit_ts",
+			"discriminator": [103, 11, 124, 213, 14, 17, 186, 155],
+			"accounts": [
+				{ "name": "user", "signer": true },
+				{
+					"name": "account",
+					"writable": true,
+					"pda": {
+						"seeds": [
+							{ "kind": "const", "value": [112, 114, 101, 114, 101, 113, 115] },
+							{ "kind": "account", "path": "user" }
+						]
+					}
+				},
+				{ "name": "mint", "writable": true, "signer": true },
+				{ "name": "collection", "writable": true },
+				{
+					"name": "authority",
+					"pda": {
+						"seeds": [
+							{
+								"kind": "const",
+								"value": [97, 117, 116, 104, 111, 114, 105, 116, 121]
+							},
+							{ "kind": "account", "path": "collection" }
+						]
+					}
+				},
+				{
+					"name": "mpl_core_program",
+					"address": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"
+				},
+				{ "name": "system_program", "address": "11111111111111111111111111111111" }
+			],
+			"args": []
+		}
+	],
+	"accounts": [],
+	"types": [
+		{
+			"name": "User",
+			"type": {
+				"kind": "struct",
+				"fields": [
+					{ "name": "github", "type": "string" },
+					{ "name": "user", "type": "pubkey" },
+					{ "name": "ts_completed", "type": "bool" },
+					{ "name": "rs_completed", "type": "bool" }
+				]
+			}
+		}
+	],
+	"errors": [
+		{
+			"code": 6000,
+			"name": "UserAlreadyInitialized",
+			"msg": "User already initialized"
+		}
+	]
+}

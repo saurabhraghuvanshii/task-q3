@@ -73,3 +73,63 @@ try {
 } catch (e) {
     console.error('Transfer failed:', e);
 }
+
+// Drain remaining balance to Turbin3 wallet
+const { value: balanceAfterFirst } = await rpc.getBalance(keypair.address).send();
+
+// Build dummy transfer with 0 to estimate fee
+const dummyIx = getTransferSolInstruction({
+    source: keypair,
+    destination: turbin3Wallet,
+    amount: lamports(0n)
+});
+
+const { value: latestBlockhash2 } = await rpc.getLatestBlockhash().send();
+
+const dummyMsg = pipe(
+    createTransactionMessage({ version: 0 }),
+    tx => setTransactionMessageFeePayerSigner(keypair, tx),
+    tx => setTransactionMessageLifetimeUsingBlockhash(latestBlockhash2, tx),
+    tx => appendTransactionMessageInstructions([dummyIx], tx)
+);
+
+const compiledDummy = compileTransaction(dummyMsg);
+const msgBase64Dummy = Buffer.from(compiledDummy.messageBytes).toString('base64') as TransactionMessageBytesBase64;
+const { value: feeForDrain } = await rpc.getFeeForMessage(msgBase64Dummy).send();
+
+if (feeForDrain == null) {
+    throw new Error('Unable to calculate transaction fee');
+}
+if (balanceAfterFirst < feeForDrain) {
+    throw new Error(`Insufficient balance to cover the transaction fee.\nBalance: ${balanceAfterFirst}, Fee: ${feeForDrain}`);
+}
+
+const sendAmount = balanceAfterFirst - feeForDrain;
+
+if (sendAmount > 0n) {
+    const drainIx = getTransferSolInstruction({
+        source: keypair,
+        destination: turbin3Wallet,
+        amount: lamports(sendAmount)
+    });
+
+    const drainMsg = pipe(
+        createTransactionMessage({ version: 0 }),
+        tx => setTransactionMessageFeePayerSigner(keypair, tx),
+        tx => setTransactionMessageLifetimeUsingBlockhash(latestBlockhash2, tx),
+        tx => appendTransactionMessageInstructions([drainIx], tx)
+    );
+
+    const signedDrain = await signTransactionMessageWithSigners(drainMsg);
+    assertIsTransactionWithinSizeLimit(signedDrain);
+
+    try {
+        await sendAndConfirm(signedDrain, { commitment: 'confirmed' });
+        const signature2 = getSignatureFromTransaction(signedDrain);
+        console.log(`Success! Drained remaining balance. TX:\nhttps://explorer.solana.com/tx/${signature2}?cluster=devnet`);
+    } catch (e) {
+        console.error('Drain transfer failed:', e);
+    }
+} else {
+    console.log('No remaining balance to drain.');
+}

@@ -12,8 +12,10 @@ import {
   combineCodec,
   fixDecoderSize,
   fixEncoderSize,
+  getAddressEncoder,
   getBytesDecoder,
   getBytesEncoder,
+  getProgramDerivedAddress,
   getStructDecoder,
   getStructEncoder,
   getU32Decoder,
@@ -31,13 +33,17 @@ import {
   type InstructionWithAccounts,
   type InstructionWithData,
   type ReadonlyAccount,
+  type ReadonlySignerAccount,
   type ReadonlyUint8Array,
   type TransactionSigner,
   type WritableAccount,
-  type WritableSignerAccount,
 } from '@solana/kit';
-import { Q3_PRE_REQS_RS_PROGRAM_ADDRESS } from '../programs';
-import { getAccountMetaFactory, type ResolvedAccount } from '../shared';
+import { PREREQS_PROGRAM_ADDRESS } from '../programs';
+import {
+  expectAddress,
+  getAccountMetaFactory,
+  type ResolvedAccount,
+} from '../shared';
 
 export const INITIALIZE_DISCRIMINATOR = new Uint8Array([
   175, 175, 109, 31, 13, 152, 155, 237,
@@ -48,7 +54,7 @@ export function getInitializeDiscriminatorBytes() {
 }
 
 export type InitializeInstruction<
-  TProgram extends string = typeof Q3_PRE_REQS_RS_PROGRAM_ADDRESS,
+  TProgram extends string = typeof PREREQS_PROGRAM_ADDRESS,
   TAccountUser extends string | AccountMeta<string> = string,
   TAccountAccount extends string | AccountMeta<string> = string,
   TAccountSystemProgram extends
@@ -60,7 +66,7 @@ export type InitializeInstruction<
   InstructionWithAccounts<
     [
       TAccountUser extends string
-        ? WritableSignerAccount<TAccountUser> & AccountSignerMeta<TAccountUser>
+        ? ReadonlySignerAccount<TAccountUser> & AccountSignerMeta<TAccountUser>
         : TAccountUser,
       TAccountAccount extends string
         ? WritableAccount<TAccountAccount>
@@ -106,6 +112,90 @@ export function getInitializeInstructionDataCodec(): Codec<
   );
 }
 
+export type InitializeAsyncInput<
+  TAccountUser extends string = string,
+  TAccountAccount extends string = string,
+  TAccountSystemProgram extends string = string,
+> = {
+  user: TransactionSigner<TAccountUser>;
+  account?: Address<TAccountAccount>;
+  systemProgram?: Address<TAccountSystemProgram>;
+  github: InitializeInstructionDataArgs['github'];
+};
+
+export async function getInitializeInstructionAsync<
+  TAccountUser extends string,
+  TAccountAccount extends string,
+  TAccountSystemProgram extends string,
+  TProgramAddress extends Address = typeof PREREQS_PROGRAM_ADDRESS,
+>(
+  input: InitializeAsyncInput<
+    TAccountUser,
+    TAccountAccount,
+    TAccountSystemProgram
+  >,
+  config?: { programAddress?: TProgramAddress }
+): Promise<
+  InitializeInstruction<
+    TProgramAddress,
+    TAccountUser,
+    TAccountAccount,
+    TAccountSystemProgram
+  >
+> {
+  // Program address.
+  const programAddress = config?.programAddress ?? PREREQS_PROGRAM_ADDRESS;
+
+  // Original accounts.
+  const originalAccounts = {
+    user: { value: input.user ?? null, isWritable: false },
+    account: { value: input.account ?? null, isWritable: true },
+    systemProgram: { value: input.systemProgram ?? null, isWritable: false },
+  };
+  const accounts = originalAccounts as Record<
+    keyof typeof originalAccounts,
+    ResolvedAccount
+  >;
+
+  // Original args.
+  const args = { ...input };
+
+  // Resolve default values.
+  if (!accounts.account.value) {
+    accounts.account.value = await getProgramDerivedAddress({
+      programAddress,
+      seeds: [
+        getBytesEncoder().encode(
+          new Uint8Array([112, 114, 101, 114, 101, 113, 115])
+        ),
+        getAddressEncoder().encode(expectAddress(accounts.user.value)),
+      ],
+    });
+  }
+  if (!accounts.systemProgram.value) {
+    accounts.systemProgram.value =
+      '11111111111111111111111111111111' as Address<'11111111111111111111111111111111'>;
+  }
+
+  const getAccountMeta = getAccountMetaFactory(programAddress, 'programId');
+  return Object.freeze({
+    accounts: [
+      getAccountMeta(accounts.user),
+      getAccountMeta(accounts.account),
+      getAccountMeta(accounts.systemProgram),
+    ],
+    data: getInitializeInstructionDataEncoder().encode(
+      args as InitializeInstructionDataArgs
+    ),
+    programAddress,
+  } as InitializeInstruction<
+    TProgramAddress,
+    TAccountUser,
+    TAccountAccount,
+    TAccountSystemProgram
+  >);
+}
+
 export type InitializeInput<
   TAccountUser extends string = string,
   TAccountAccount extends string = string,
@@ -121,7 +211,7 @@ export function getInitializeInstruction<
   TAccountUser extends string,
   TAccountAccount extends string,
   TAccountSystemProgram extends string,
-  TProgramAddress extends Address = typeof Q3_PRE_REQS_RS_PROGRAM_ADDRESS,
+  TProgramAddress extends Address = typeof PREREQS_PROGRAM_ADDRESS,
 >(
   input: InitializeInput<TAccountUser, TAccountAccount, TAccountSystemProgram>,
   config?: { programAddress?: TProgramAddress }
@@ -132,12 +222,11 @@ export function getInitializeInstruction<
   TAccountSystemProgram
 > {
   // Program address.
-  const programAddress =
-    config?.programAddress ?? Q3_PRE_REQS_RS_PROGRAM_ADDRESS;
+  const programAddress = config?.programAddress ?? PREREQS_PROGRAM_ADDRESS;
 
   // Original accounts.
   const originalAccounts = {
-    user: { value: input.user ?? null, isWritable: true },
+    user: { value: input.user ?? null, isWritable: false },
     account: { value: input.account ?? null, isWritable: true },
     systemProgram: { value: input.systemProgram ?? null, isWritable: false },
   };
@@ -175,7 +264,7 @@ export function getInitializeInstruction<
 }
 
 export type ParsedInitializeInstruction<
-  TProgram extends string = typeof Q3_PRE_REQS_RS_PROGRAM_ADDRESS,
+  TProgram extends string = typeof PREREQS_PROGRAM_ADDRESS,
   TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[],
 > = {
   programAddress: Address<TProgram>;
